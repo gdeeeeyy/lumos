@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import * as Popover from "$lib/components/ui/popover/index.js";
   import { slugify } from "$lib/utils/slugify";
+  // Import needed for consistency, though we won't show it here.
+  import * as NavigationMenu from "$lib/components/ui/navigation-menu/index.js";
 
   let title = "";
   let publish_date_input = "";
@@ -30,7 +32,7 @@
     error = null;
     const { data, error: fetchError } = await supabase
       .from(tableName)
-      .select("id, title, publish_date, file_url, thumbnail_url")
+      .select("id, title, publish_date, file_url, thumbnail_url, slug_title")
       .order("publish_date", { ascending: false });
 
     if (fetchError) {
@@ -204,38 +206,43 @@
   }
 </script>
 
-<div class="white font-serif">
-  <div class="relative isolate px-6 pt-14 lg:px-8">
-    <div class="mx-auto max-w-2xl py-32 sm:py-48 lg:py-0">
-      <div class="items-center">
-        <a href="/">
-          <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
-        </a>
-      </div>
+<div class="bg-gray-50 font-sans text-gray-800 min-h-screen">
+  <header class="relative max-w-5xl mx-auto px-8 sm:px-16 pt-6 pb-2">
+    <div class="flex justify-start items-center">
+      <a href="/">
+        <img src={logo} alt="Lumos" class="w-24 sm:w-32" />
+      </a>
     </div>
-  </div>
-  <div class="border-t-5 border-double border-black w-2/3 my-5 mx-auto"></div>
+  </header>
 
-  <div>
+  <div class="max-w-5xl mx-auto border-t border-gray-100 px-8 sm:px-16"></div>
+
+  <div class="max-w-3xl mx-auto px-8 sm:px-16 pt-10 pb-20">
+    <h1 class="text-3xl font-extrabold text-gray-900 mb-8 border-b pb-2">
+      Magazine Administration
+    </h1>
+
     <div
-      class="flex mx-auto items-center justify-between max-w-2xl py-10 sm:py-10 lg:py-0"
+      class="flex items-center justify-between mb-8 pb-4 border-b border-gray-200"
     >
-      <h1>Add magazine</h1>
+      <h2 class="text-xl font-semibold">Current Issues List</h2>
       <Popover.Root>
-        <Popover.Trigger class="hover:underline text-blue-500"
-          >Add</Popover.Trigger
+        <Popover.Trigger
+          class="px-4 py-2 bg-yellow-500 text-black font-semibold rounded-md hover:bg-yellow-600 transition-colors duration-200 text-sm"
+          >+ Add New Magazine</Popover.Trigger
         >
-        <Popover.Content class="w-80 p-4">
-          <form on:submit|preventDefault={handleSubmit} class="space-y-2">
-            <!-- Removed 'border rounded' classes for borders -->
+        <Popover.Content class="w-80 p-4 border rounded-md shadow-lg bg-white">
+          <form on:submit|preventDefault={handleSubmit} class="space-y-3">
+            <h3 class="text-lg font-bold mb-2">Upload New Issue</h3>
+
             <input
               name="title"
               type="text"
               bind:value={title}
-              placeholder="Enter magazine title"
+              placeholder="Magazine Title"
               required
               disabled={uploading}
-              class="w-full p-2"
+              class="w-full p-2 border border-gray-300 rounded-md focus:ring-yellow-500 focus:border-yellow-500"
             />
             <input
               name="publish_date"
@@ -243,7 +250,7 @@
               bind:value={publish_date_input}
               required
               disabled={uploading}
-              class="w-full p-2"
+              class="w-full p-2 border border-gray-300 rounded-md focus:ring-yellow-500 focus:border-yellow-500"
             />
 
             <input
@@ -258,15 +265,16 @@
               type="button"
               on:click={() => triggerFileInput("main")}
               disabled={uploading}
-              class="hover:underline text-blue-500 w-full text-left p-2"
+              class="text-sm w-full text-left p-2 border border-dashed border-gray-400 text-gray-600 hover:text-black hover:border-black transition-colors rounded-md"
             >
-              Select/Change PDF File
+              {#if fileToUpload}
+                Change PDF: <span class="font-semibold text-black"
+                  >{fileToUpload.name}</span
+                >
+              {:else}
+                Select PDF File *
+              {/if}
             </button>
-            {#if fileToUpload}
-              <p class="file-name-display text-xs text-gray-400">
-                Selected PDF: {fileToUpload.name}
-              </p>
-            {/if}
 
             <input
               type="file"
@@ -280,15 +288,16 @@
               type="button"
               on:click={() => triggerFileInput("thumbnail")}
               disabled={uploading}
-              class="hover:underline text-blue-500 w-full text-left p-2 mt-2"
+              class="text-sm w-full text-left p-2 border border-dashed border-gray-400 text-gray-600 hover:text-black hover:border-black transition-colors rounded-md"
             >
-              Select/Change Thumbnail Image
+              {#if thumbnailToUpload}
+                Change Thumbnail: <span class="font-semibold text-black"
+                  >{thumbnailToUpload.name}</span
+                >
+              {:else}
+                Select Thumbnail Image *
+              {/if}
             </button>
-            {#if thumbnailToUpload}
-              <p class="file-name-display text-xs text-gray-400">
-                Selected Thumbnail: {thumbnailToUpload.name}
-              </p>
-            {/if}
 
             <button
               type="submit"
@@ -297,14 +306,19 @@
                 !thumbnailToUpload ||
                 !title.trim() ||
                 !publish_date_input}
-              class="hover:underline text-blue-500 mt-4 w-full p-2"
+              class="mt-4 w-full p-2 font-bold uppercase rounded-md transition-colors duration-200"
+              class:bg-yellow-500={!uploading}
+              class:hover:bg-yellow-600={!uploading}
+              class:bg-gray-300={uploading}
+              class:text-black={!uploading}
+              class:text-gray-600={uploading}
             >
               {uploading ? "Saving..." : "Add Magazine Issue"}
             </button>
 
             {#if statusMessage}
               <div
-                class="p-3 rounded"
+                class="p-3 rounded-md text-xs font-medium"
                 class:bg-red-100={isError}
                 class:text-red-700={isError}
                 class:bg-green-100={!isError}
@@ -318,44 +332,49 @@
       </Popover.Root>
     </div>
 
-    <!-- Display Area: Now includes a delete button and uses the thumbnail URL -->
-    <div
-      class="flex mx-auto items-center justify-between max-w-2xl py-10 sm:py-10 lg:py-0"
-    >
+    <div>
       {#if error}
-        <p>Error loading magazines: {error}</p>
+        <p class="text-red-500">Error loading magazines: {error}</p>
       {:else if magazines.length > 0}
-        <ul class="list-disc">
+        <ul class="space-y-4">
           {#each magazines as magazine (magazine.id)}
-            <li class="flex items-center justify-between mb-2 p-2 border-b">
-              <div class="flex items-center gap-4">
+            <li
+              class="flex items-center justify-between p-3 border rounded-md bg-white shadow-sm"
+            >
+              <div class="flex items-center gap-4 flex-grow">
                 {#if magazine.thumbnail_url}
                   <img
                     src={magazine.thumbnail_url}
                     alt={`Thumbnail for ${magazine.title}`}
-                    class="w-16 h-auto object-cover"
+                    class="w-12 h-16 object-cover border border-gray-200"
                   />
                 {:else}
                   <div
-                    class="w-16 h-16 bg-gray-200 flex items-center justify-center"
+                    class="w-12 h-16 bg-gray-200 flex items-center justify-center text-xs text-gray-500"
                   >
                     No image
                   </div>
                 {/if}
 
-                <a
-                  class="hover:underline text-blue-600"
-                  href={magazine.file_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {magazine.title} ({magazine.publish_date})
-                </a>
+                <div class="flex flex-col">
+                  <a
+                    class="text-base font-semibold text-gray-800 hover:text-yellow-500 transition-colors"
+                    href={magazine.file_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {magazine.title}
+                  </a>
+                  <p class="text-sm text-gray-500">
+                    Published: {magazine.publish_date}
+                    ({magazine.slug_title ? magazine.slug_title : "No Slug"})
+                  </p>
+                </div>
               </div>
               <button
                 on:click={() => deleteMagazine(magazine)}
                 disabled={uploading}
-                class="text-red-500 hover:text-red-700 ml-4 text-sm"
+                class="text-red-500 hover:text-red-700 ml-4 p-2 text-sm font-medium transition-colors border border-red-500 rounded-md"
               >
                 Delete
               </button>
@@ -363,7 +382,7 @@
           {/each}
         </ul>
       {:else}
-        <p>No magazines found in the database table.</p>
+        <p class="text-gray-500">No magazines found in the database table.</p>
       {/if}
     </div>
   </div>
