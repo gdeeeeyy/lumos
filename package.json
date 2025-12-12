@@ -43,6 +43,7 @@
 		"svelte-motion": "^0.12.2",
 		"svelte-pdf-flipbook": "1.0.0-beta.5",
 		"svelte-turnjs": "^1.0.5",
-		"turn.js": "^1.0.5"
+		"turn.js": "^1.0.5",
+		"uuid": "^13.0.0"
 	}
 }

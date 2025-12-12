@@ -13,34 +13,30 @@
   let files: FileItem[] = [];
   let error: string | null = null;
 
-  const bucketName = "Magazine";
+  const tableName = "magazine";
 
-  async function getFiles() {
-    const { data: fileList, error: listError } = await supabase.storage
-      .from(bucketName)
-      .list("", {
-        limit: 100, // Adjust limit as needed
-        offset: 0,
-        sortBy: { column: "name", order: "asc" },
-      });
+  let magazines: {
+    id: string;
+    title: string;
+    publish_date: string;
+    file_url: string;
+  }[] = [];
+  // Function to fetch data from the Supabase table
+  async function loadMagazines() {
+    error = null;
+    // The code below already ensures LATEST to OLDEST order
+    const { data, error: fetchError } = await supabase
+      .from(tableName)
+      .select("id, title, publish_date, file_url")
+      .order("publish_date", { ascending: false }); // <-- This is correctly set for LATEST first
 
-    if (listError) {
-      console.error("Error listing files:", listError);
-      error = listError.message;
-      return;
+    if (fetchError) {
+      error = fetchError.message;
+      magazines = [];
+    } else {
+      magazines = data || [];
     }
-
-    files = fileList.map((file: { name: string }) => {
-      const { data: urlData } = supabase.storage
-        .from(bucketName)
-        .getPublicUrl(file.name);
-      return { name: file.name, publicUrl: urlData.publicUrl };
-    });
   }
-
-  onMount(() => {
-    getFiles();
-  });
 </script>
 
 <!-- Include this script tag or install `@tailwindplus/elements` via npm: -->
@@ -91,10 +87,11 @@
             <li>
               <a class="hover:underline" href={file.publicUrl}>{file.name}</a>
             </li>
+            <hr />
           {/each}
         </ul>
       {:else}
-        <p>No files found in this bucket.</p>
+        <p>No Magazines found</p>
       {/if}
     </div>
   </div>
