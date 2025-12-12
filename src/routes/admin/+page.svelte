@@ -6,28 +6,29 @@
 
   let title = "";
   let publish_date_input = "";
-  // Added 'id' to the type definition since we need it for deletion
   let magazines: {
     id: string;
     title: string;
     publish_date: string;
     file_url: string;
+    thumbnail_url: string | null;
   }[] = [];
   let error: string | null = null;
   let fileInputRef: HTMLInputElement;
+  let thumbnailInputRef: HTMLInputElement;
   let fileToUpload: File | null = null;
+  let thumbnailToUpload: File | null = null;
   let uploading = false;
   let statusMessage = "";
   let isError = false;
   const bucketName = "Magazine";
   const tableName = "magazine";
-  // Function to fetch data from the Supabase table
+
   async function loadMagazines() {
     error = null;
-    // We must select the 'id' column now to use it for deletion
     const { data, error: fetchError } = await supabase
       .from(tableName)
-      .select("id, title, publish_date, file_url")
+      .select("id, title, publish_date, file_url, thumbnail_url")
       .order("publish_date", { ascending: false });
 
     if (fetchError) {
@@ -38,7 +39,6 @@
     }
   }
 
-  // Function to handle deletion of a magazine entry and its file
   async function deleteMagazine(magazine: (typeof magazines)[0]) {
     if (
       !confirm(
@@ -52,32 +52,36 @@
     statusMessage = `Deleting ${magazine.title}...`;
     isError = false;
 
-    try {
-      // 1. Determine the storage file path from the full URL
-      // This assumes the file URL format is consistent with your storage path
-      const filePath = magazine.file_url.split(`${bucketName}/`)[1];
+    const filesToDelete = [];
 
-      if (filePath) {
-        // 2. Delete the file from Supabase Storage
+    // Determine the storage file paths with subfolders included
+    const filePath = magazine.file_url.split(`${bucketName}/`)[1];
+    if (filePath) filesToDelete.push(filePath);
+
+    if (magazine.thumbnail_url) {
+      const thumbnailPath = magazine.thumbnail_url.split(`${bucketName}/`)[1];
+      if (thumbnailPath) filesToDelete.push(thumbnailPath);
+    }
+
+    try {
+      if (filesToDelete.length > 0) {
         const { error: storageError } = await supabase.storage
           .from(bucketName)
-          .remove([filePath]); // The remove method takes an array of paths
+          .remove(filesToDelete);
 
         if (storageError) throw storageError;
       }
 
-      // 3. Delete the record from the database
       const { error: dbError } = await supabase
         .from(tableName)
         .delete()
-        .eq("id", magazine.id); // Delete the row matching the unique ID
+        .eq("id", magazine.id);
 
       if (dbError) throw dbError;
 
       statusMessage = `${magazine.title} deleted successfully!`;
       isError = false;
 
-      // 4. Refresh the list of magazines
       await loadMagazines();
     } catch (err: any) {
       console.error(err);
@@ -92,14 +96,22 @@
     loadMagazines();
   });
 
-  function handleFileSelectionChange(event: Event) {
+  function handleFileSelectionChange(event: Event, type: "main" | "thumbnail") {
     const target = event.target as HTMLInputElement;
-    fileToUpload = target.files?.[0] || null;
+    if (type === "main") {
+      fileToUpload = target.files?.[0] || null;
+    } else {
+      thumbnailToUpload = target.files?.[0] || null;
+    }
     statusMessage = "";
   }
 
-  function triggerFileInput() {
-    fileInputRef?.click();
+  function triggerFileInput(type: "main" | "thumbnail") {
+    if (type === "main") {
+      fileInputRef?.click();
+    } else {
+      thumbnailInputRef?.click();
+    }
   }
 
   async function handleSubmit(event: Event) {
@@ -108,8 +120,14 @@
     isError = false;
     uploading = true;
 
-    if (!fileToUpload || !title.trim() || !publish_date_input) {
-      statusMessage = "Please fill in all fields and select a file.";
+    if (
+      !fileToUpload ||
+      !title.trim() ||
+      !publish_date_input ||
+      !thumbnailToUpload
+    ) {
+      statusMessage =
+        "Please fill in all fields, select a PDF file, and select a thumbnail image.";
       isError = true;
       uploading = false;
       return;
@@ -117,47 +135,61 @@
 
     const dateForDatabase = publish_date_input;
     const originalFileName = fileToUpload.name;
-    const filePath = `public/${originalFileName}`;
+    const originalThumbnailName = thumbnailToUpload.name;
+    // Updated file paths to use new subfolders
+    const filePath = `public/pdfs/${originalFileName}`;
+    const thumbnailPath = `public/thumbnails/${originalThumbnailName}`;
 
     try {
-      const { error: uploadError } = await supabase.storage
+      // --- Step 1: Upload both files to Supabase Storage ---
+      const { error: uploadPdfError } = await supabase.storage
         .from(bucketName)
         .upload(filePath, fileToUpload, { upsert: true });
+      if (uploadPdfError) throw uploadPdfError;
 
-      if (uploadError) throw uploadError;
+      const { error: uploadThumbnailError } = await supabase.storage
+        .from(bucketName)
+        .upload(thumbnailPath, thumbnailToUpload, { upsert: true });
+      if (uploadThumbnailError) throw uploadThumbnailError;
 
-      const { data: publicUrlData } = supabase.storage
+      // --- Step 2: Get the public URLs for both uploaded files ---
+      const { data: publicPdfUrlData } = supabase.storage
         .from(bucketName)
         .getPublicUrl(filePath);
+      const fileUrl = publicPdfUrlData.publicUrl;
 
-      const fileUrl = publicUrlData.publicUrl;
+      const { data: publicThumbnailUrlData } = supabase.storage
+        .from(bucketName)
+        .getPublicUrl(thumbnailPath);
+      const thumbnailUrl = publicThumbnailUrlData.publicUrl;
 
+      // --- Step 3: Insert the data AND both file URLs into the database ---
       const { error: insertError } = await supabase.from(tableName).insert([
         {
           title: title.trim(),
           publish_date: dateForDatabase,
           file_url: fileUrl,
+          thumbnail_url: thumbnailUrl,
         },
       ]);
 
       if (insertError) throw insertError;
 
-      statusMessage = "Item and file uploaded successfully! Refreshing list...";
+      statusMessage =
+        "Item and files uploaded successfully! Refreshing list...";
       isError = false;
+      // Reset form fields
       title = "";
       publish_date_input = "";
       fileToUpload = null;
+      thumbnailToUpload = null;
       if (fileInputRef) fileInputRef.value = "";
+      if (thumbnailInputRef) thumbnailInputRef.value = "";
 
       await loadMagazines();
     } catch (err: any) {
       console.error(err);
-      if (err.message.includes("secret API key")) {
-        statusMessage =
-          "Configuration Error: Forbidden use of secret API key in browser.";
-      } else {
-        statusMessage = `Operation failed: ${err.message}`;
-      }
+      statusMessage = `Operation failed: ${err.message}`;
       isError = true;
     } finally {
       uploading = false;
@@ -170,7 +202,6 @@
 </script>
 
 <div class="white font-serif">
-  <!-- ... (rest of your logo/header markup) ... -->
   <div class="relative isolate px-6 pt-14 lg:px-8">
     <div class="mx-auto max-w-2xl py-32 sm:py-48 lg:py-0">
       <div class="items-center">
@@ -193,6 +224,7 @@
         >
         <Popover.Content class="w-80 p-4">
           <form on:submit|preventDefault={handleSubmit} class="space-y-2">
+            <!-- Removed 'border rounded' classes for borders -->
             <input
               name="title"
               type="text"
@@ -200,7 +232,7 @@
               placeholder="Enter magazine title"
               required
               disabled={uploading}
-              class="border rounded"
+              class="w-full p-2"
             />
             <input
               name="publish_date"
@@ -208,34 +240,50 @@
               bind:value={publish_date_input}
               required
               disabled={uploading}
-              class="border rounded"
+              class="w-full p-2"
             />
+
             <input
-              name="fileToUpload"
               type="file"
               id="file-upload-input"
               bind:this={fileInputRef}
               accept=".pdf, application/pdf"
-              on:change={handleFileSelectionChange}
+              on:change={(e) => handleFileSelectionChange(e, "main")}
               class="hidden"
             />
-
             <button
               type="button"
-              on:click={triggerFileInput}
+              on:click={() => triggerFileInput("main")}
               disabled={uploading}
-              class="hover:underline text-blue-500"
+              class="hover:underline text-blue-500 w-full text-left p-2"
             >
               Select/Change PDF File
             </button>
-
             {#if fileToUpload}
               <p class="file-name-display text-xs text-gray-400">
-                Selected: {fileToUpload.name}
+                Selected PDF: {fileToUpload.name}
               </p>
-            {:else}
+            {/if}
+
+            <input
+              type="file"
+              id="thumbnail-upload-input"
+              bind:this={thumbnailInputRef}
+              accept="image/png, image/jpeg"
+              on:change={(e) => handleFileSelectionChange(e, "thumbnail")}
+              class="hidden"
+            />
+            <button
+              type="button"
+              on:click={() => triggerFileInput("thumbnail")}
+              disabled={uploading}
+              class="hover:underline text-blue-500 w-full text-left p-2 mt-2"
+            >
+              Select/Change Thumbnail Image
+            </button>
+            {#if thumbnailToUpload}
               <p class="file-name-display text-xs text-gray-400">
-                No file selected.
+                Selected Thumbnail: {thumbnailToUpload.name}
               </p>
             {/if}
 
@@ -243,9 +291,10 @@
               type="submit"
               disabled={uploading ||
                 !fileToUpload ||
+                !thumbnailToUpload ||
                 !title.trim() ||
                 !publish_date_input}
-              class="hover:underline text-blue-500"
+              class="hover:underline text-blue-500 mt-4 w-full p-2"
             >
               {uploading ? "Saving..." : "Add Magazine Issue"}
             </button>
@@ -266,7 +315,7 @@
       </Popover.Root>
     </div>
 
-    <!-- Display Area: Now includes a delete button -->
+    <!-- Display Area: Now includes a delete button and uses the thumbnail URL -->
     <div
       class="flex mx-auto items-center justify-between max-w-2xl py-10 sm:py-10 lg:py-0"
     >
@@ -275,16 +324,31 @@
       {:else if magazines.length > 0}
         <ul class="list-disc">
           {#each magazines as magazine (magazine.id)}
-            <li class="flex items-center justify-between mb-2">
-              <a
-                class="hover:underline"
-                href={magazine.file_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {magazine.title} ({magazine.publish_date})
-              </a>
-              <!-- Delete Button -->
+            <li class="flex items-center justify-between mb-2 p-2 border-b">
+              <div class="flex items-center gap-4">
+                {#if magazine.thumbnail_url}
+                  <img
+                    src={magazine.thumbnail_url}
+                    alt={`Thumbnail for ${magazine.title}`}
+                    class="w-16 h-auto object-cover"
+                  />
+                {:else}
+                  <div
+                    class="w-16 h-16 bg-gray-200 flex items-center justify-center"
+                  >
+                    No image
+                  </div>
+                {/if}
+
+                <a
+                  class="hover:underline text-blue-600"
+                  href={magazine.file_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {magazine.title} ({magazine.publish_date})
+                </a>
+              </div>
               <button
                 on:click={() => deleteMagazine(magazine)}
                 disabled={uploading}
@@ -296,7 +360,7 @@
           {/each}
         </ul>
       {:else}
-        <p>No magazines found in the database</p>
+        <p>No magazines found in the database table.</p>
       {/if}
     </div>
   </div>

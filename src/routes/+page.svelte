@@ -5,14 +5,7 @@
   import { supabase } from "$lib/utils/supabaseClient";
   import { onMount } from "svelte";
 
-  interface FileItem {
-    name: string;
-    publicUrl: string;
-  }
-
-  let files: FileItem[] = [];
   let error: string | null = null;
-
   const tableName = "magazine";
 
   let magazines: {
@@ -20,15 +13,15 @@
     title: string;
     publish_date: string;
     file_url: string;
+    thumbnail_url?: string | null;
   }[] = [];
-  // Function to fetch data from the Supabase table
+
   async function loadMagazines() {
     error = null;
-    // The code below already ensures LATEST to OLDEST order
     const { data, error: fetchError } = await supabase
       .from(tableName)
-      .select("id, title, publish_date, file_url")
-      .order("publish_date", { ascending: false }); // <-- This is correctly set for LATEST first
+      .select("id, title, publish_date, file_url, thumbnail_url")
+      .order("publish_date", { ascending: false });
 
     if (fetchError) {
       error = fetchError.message;
@@ -37,21 +30,39 @@
       magazines = data || [];
     }
   }
+
+  onMount(() => {
+    loadMagazines();
+
+    const subscription = supabase
+      .channel("magazine-channel")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: tableName },
+        (payload) => {
+          loadMagazines();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(subscription);
+    };
+  });
 </script>
 
-<!-- Include this script tag or install `@tailwindplus/elements` via npm: -->
-<!-- <script src="https://cdn.jsdelivr.net/npm/@tailwindplus/elements@1" type="module"></script> -->
-<div class="white font-serif">
-  <div class="relative isolate px-6 pt-14 lg:px-8">
-    <div class="mx-auto max-w-2xl py-32 sm:py-48 lg:py-0">
-      <div class="items-center">
-        <a href="/">
-          <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
-        </a>
-      </div>
+<div class="bg-white font-serif min-h-screen">
+  <header class="relative max-w-4xl mx-auto px-6 pt-8 pb-4 border-black">
+    <div class="absolute top-8 left-6 text-xs text-gray-500">
+      <p>DATE</p>
+      <p>TIME</p>
     </div>
-  </div>
-  <div class="mt-2 flex items-center justify-center gap-x-5">
+    <div class="absolute top-8 right-6 text-xl">☀️</div>
+    <div class="flex justify-center items-center">
+      <img src={logo} alt="Lumos" class="w-64" />
+    </div>
+  </header>
+  <nav class="mt-2 flex items-center justify-center gap-x-5 py-4">
     <NavigationMenu.Root viewport={false}>
       <NavigationMenu.List>
         <NavigationMenu.Item>
@@ -70,29 +81,55 @@
         </NavigationMenu.Item>
       </NavigationMenu.List>
     </NavigationMenu.Root>
-  </div>
+  </nav>
   <div class="border-t-5 border-double border-black w-2/3 my-2 mx-auto"></div>
-  <div
-    class="mx-auto items-center justify-between max-w-2xl py-10 sm:py-10 lg:py-5"
-  >
-    <h1 class="text-4xl font-semibold text-center">Magazine releases</h1>
-    <div
-      class="flex mx-auto items-center justify-between max-w-2xl py-10 sm:py-10 lg:py-0"
-    >
+  <main class="max-w-4xl mx-auto px-6 py-10">
+    <h1 class="text-4xl font-semibold text-center mb-8">Magazine Releases</h1>
+
+    <div class="mx-auto max-w-2xl">
       {#if error}
-        <p>Error: {error}</p>
-      {:else if files.length > 0}
-        <ul>
-          {#each files.slice(1) as file (file.name)}
-            <li>
-              <a class="hover:underline" href={file.publicUrl}>{file.name}</a>
+        <p class="text-red-500">Error loading magazines: {error}</p>
+      {:else if magazines.length > 0}
+        <ul class="space-y-6">
+          {#each magazines as magazine (magazine.id)}
+            <li class="flex gap-6 pb-6">
+              <div
+                class="w-28 h-36 bg-gray-100 border border-gray-400 flex items-center justify-center flex-shrink-0"
+              >
+                {#if magazine.thumbnail_url}
+                  <img
+                    src={magazine.thumbnail_url}
+                    alt={`Thumbnail for ${magazine.title}`}
+                    class="w-full h-full object-cover"
+                  />
+                {:else}
+                  <span class="text-gray-500 text-xs text-center p-2"
+                    >No image</span
+                  >
+                {/if}
+              </div>
+              <div class="flex flex-col justify-center flex-grow">
+                <a
+                  class="text-xl font-semibold hover:underline text-blue-600"
+                  href={magazine.file_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {magazine.title}
+                </a>
+                <p class="text-base text-gray-500 mt-1">
+                  Published: {magazine.publish_date}
+                </p>
+              </div>
             </li>
-            <hr />
+            <div class="border-t border-gray-300 w-full mx-auto my-6"></div>
           {/each}
         </ul>
       {:else}
-        <p>No Magazines found</p>
+        <p class="text-center text-gray-500">
+          No magazines found in the database.
+        </p>
       {/if}
     </div>
-  </div>
+  </main>
 </div>
