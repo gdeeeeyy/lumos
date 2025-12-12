@@ -85,7 +85,9 @@
   <div class="relative isolate px-6 pt-14 lg:px-8">
     <div class="mx-auto max-w-2xl py-32 sm:py-48 lg:py-0">
       <div class="items-center">
-        <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
+        <a href="/">
+          <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
+        </a>
       </div>
     </div>
   </div>

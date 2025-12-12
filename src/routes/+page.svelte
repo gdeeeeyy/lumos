@@ -49,7 +49,9 @@
   <div class="relative isolate px-6 pt-14 lg:px-8">
     <div class="mx-auto max-w-2xl py-32 sm:py-48 lg:py-0">
       <div class="items-center">
-        <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
+        <a href="/">
+          <img src={logo} alt="Lumos" class="mx-auto w-[300px]" />
+        </a>
       </div>
     </div>
   </div>
@@ -59,15 +61,14 @@
         <NavigationMenu.Item>
           <NavigationMenu.Link>
             {#snippet child()}
-              <a href="/docs" class={navigationMenuTriggerStyle()}>Magazine</a>
+              <a href="/" class={navigationMenuTriggerStyle()}>Magazine</a>
             {/snippet}
           </NavigationMenu.Link>
         </NavigationMenu.Item>
         <NavigationMenu.Item>
           <NavigationMenu.Link>
             {#snippet child()}
-              <a href="/docs" class={navigationMenuTriggerStyle()}>Newsletter</a
-              >
+              <a href="/" class={navigationMenuTriggerStyle()}>Newsletter</a>
             {/snippet}
           </NavigationMenu.Link>
         </NavigationMenu.Item>
