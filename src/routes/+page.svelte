@@ -15,7 +15,38 @@
     file_url: string;
     thumbnail_url?: string | null;
   }[] = [];
+  let currentDate = new Date();
+  let datePart = "";
+  let timePart = "";
 
+  // Function to update the date and time strings
+  function updateDateTime() {
+    currentDate = new Date();
+    // Format the date part using built-in methods (output may vary by browser locale)
+    datePart = currentDate.toLocaleDateString(undefined, {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+    // Format the time part
+    timePart = currentDate.toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
+  // Update initially
+  updateDateTime();
+
+  // Set up an interval to update the time every second (client-side only)
+  onMount(() => {
+    const interval = setInterval(updateDateTime, 1000);
+
+    // Clear the interval when the component is destroyed
+    return () => clearInterval(interval);
+  });
   async function loadMagazines() {
     error = null;
     const { data, error: fetchError } = await supabase
@@ -54,10 +85,10 @@
 <div class="bg-white font-serif min-h-screen">
   <header class="relative max-w-4xl mx-auto px-6 pt-8 pb-4 border-black">
     <div class="absolute top-8 left-6 text-xs text-gray-500">
-      <p>DATE</p>
-      <p>TIME</p>
+      <p>{datePart}</p>
+      <p>{timePart}</p>
     </div>
-    <div class="absolute top-8 right-6 text-xl">☀️</div>
+    <!-- <div class="absolute top-8 right-6 text-xl">☀️</div> -->
     <div class="flex justify-center items-center">
       <img src={logo} alt="Lumos" class="w-64" />
     </div>
