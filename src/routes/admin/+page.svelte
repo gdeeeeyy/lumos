@@ -3,6 +3,7 @@
   import { supabase } from "$lib/utils/supabaseClient";
   import { onMount } from "svelte";
   import * as Popover from "$lib/components/ui/popover/index.js";
+  import { slugify } from "$lib/utils/slugify";
 
   let title = "";
   let publish_date_input = "";
@@ -12,6 +13,7 @@
     publish_date: string;
     file_url: string;
     thumbnail_url: string | null;
+    slug_title: string | null;
   }[] = [];
   let error: string | null = null;
   let fileInputRef: HTMLInputElement;
@@ -170,6 +172,7 @@
           publish_date: dateForDatabase,
           file_url: fileUrl,
           thumbnail_url: thumbnailUrl,
+          slug_title: slugify(title.trim()),
         },
       ]);
 
